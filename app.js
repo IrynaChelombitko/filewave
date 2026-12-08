@@ -169,6 +169,7 @@
       ${old ? old.outerHTML : bgMarkup()}
       <div class="caption"><span id="bg-cap">${BACKGROUNDS[S.bg].label}, from your portfolio</span><button class="link-btn" data-act="bg" aria-expanded="false">Change background</button></div>
       <div class="panel">
+        <h1 class="sr">Send files</h1>
         <div class="fold"></div>
         <div class="fill" id="sf">
           ${hasFiles ? fillMarkup('sf') : `
@@ -252,7 +253,7 @@
 
   /* generic settings handler: data-set="key:index" */
   const SETTING_GROUPS = {};
-  view.addEventListener('click', (e) => {
+  document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-set]'); if (!t) return;
     const [key, idx] = t.dataset.set.split(':'); const i = +idx;
     const g = SETTING_GROUPS[key]; if (!g) return;
@@ -295,13 +296,14 @@
     if (e.target.id === 'picker') { const list = fromFiles(e.target.files); if (list.length) addFiles(list); }
     if (e.target.id === 'g-picker') { const list = fromFiles(e.target.files); if (list.length) guestAdd(list); }
   });
-  view.addEventListener('input', (e) => {
+  document.addEventListener('input', (e) => {
     const id = e.target.id;
     if (id === 'fw-title') S.title = e.target.value;
     if (id === 'fw-note') S.note = e.target.value;
     if (id === 'fw-pw') { S.pw = e.target.value; const h = $('#actions .hint b'); if (h) h.textContent = S.pw; }
     if (id === 'rq-title') { R.draft.title = e.target.value; paintReqActions(); }
     if (id === 'rq-note') R.draft.note = e.target.value;
+    if (id === 'rq-people') R.draft.people = e.target.value;
     if (id === 'g-name') G.name = e.target.value;
     if (id === 'tr-q') { T.q = e.target.value; filterTransfers(); }
   });
@@ -420,80 +422,139 @@
     copy(BASE + '#kv-0412'); toast('Link copied');
   });
 
+  /* ---------- dialogs: keep the page behind out of reach ---------- */
+  const FOCUSABLE = 'a[href],button:not([disabled]),input:not([type=hidden]),textarea,select,[tabindex]:not([tabindex="-1"])';
+  function trapTab(container) {
+    const h = (e) => {
+      if (e.key !== 'Tab' || e.defaultPrevented || menu) return;
+      const f = $$(FOCUSABLE, container).filter((el) => el.getClientRects().length && !el.hidden);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1], inside = container.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  }
+  const lockPage = (on) => { const app = $('.app'); if (app) app.inert = on; document.body.classList.toggle('locked', on); };
+
   /* ---------- REQUESTS ---------- */
+  const FILE_PATH = 'M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z';
+  let meterId = 0;
+  const meter = (p, size, live) => {
+    const id = 'fm' + (++meterId), y = (55 - 54 * Math.max(0, Math.min(1, p))).toFixed(1);
+    const wave = p > 0 ? `<g clip-path="url(#${id})"><path class="fm-wave${live ? ' live' : ''}" d="M-48 ${y}Q-40 ${y - 3.5} -32 ${y}T-16 ${y}T0 ${y}T16 ${y}T32 ${y}T48 ${y}T64 ${y}V60H-48Z"/></g>` : '';
+    return `<svg class="fmeter ${size}" viewBox="-1 -1 50 58" aria-hidden="true"><defs><clipPath id="${id}"><path d="${FILE_PATH}"/></clipPath></defs><path class="fm-bg" d="${FILE_PATH}"/>${wave}<path class="fm-line" d="${FILE_PATH}"/><path class="fm-line" d="M33 1V11Q33 15 37 15H47"/></svg>`;
+  };
+  const thumbRow = (ns) => ns.map((n) => `<img src="${IMG(n, true)}" alt="">`).join('');
   const R = {
-    open: { guests: true },
-    draft: { title: '', note: '', set: [0, 0, 0, 0], made: false },
-    sheet: false,
+    sel: 'guests',
+    draft: { title: '', note: '', people: '', set: [0, 0, 0, 0], made: false },
     list: [
-      { id: 'kv-guests', key: 'guests', group: 'Open', thumbs: [5, 6, 10], title: 'Your photos from the wedding', short: 'Guest photos', who: 'Anyone with the link', s1: '148 photos from 23 guests', s2: 'Collecting until Dec 20', act: 'Copy link',
+      { id: 'kv-guests', key: 'guests', done: false, cover: 12, title: 'Your photos from the wedding', short: 'Guest photos', who: 'Anyone with the link', until: 'Dec 20',
+        expect: 60, sent: 23, unit: 'guests', files: 154, summary: '148 photos and 6 videos',
         note: 'Anna and Max asked me to gather everything you shot on August 23. Drop your photos and videos here, in full quality. Until December 20.',
-        detail: () => `
-          <div class="picks"><span>Latest from guests</span>
-            <div class="row">${[5, 10, 7, 6, 4].map((n) => `<img class="lt" src="${IMG(n, true)}" alt="">`).join('')}<span class="soft">and 143 more</span></div>
-            <button class="link-btn" data-ract="dl">${'Download all 154 files'}</button>
-          </div>
-          <div class="activity num">
-            <span class="soft">Today 12:40</span><span>Sofia sent 31 photos</span>
-            <span class="soft">Today 09:15</span><span>Taras sent 18 photos and 2 videos</span>
-            <span class="soft">Dec 7, 22:30</span><span>Lida sent 9 photos</span>
-            <span class="soft">Dec 6, 10:02</span><span>You shared the link in the wedding chat</span>
-          </div>` },
-      { id: 'kv-contract', key: 'contract', group: 'Open', glyph: true, title: 'Signed contract', short: 'Signed contract', who: 'Only Max', s1: 'Waiting for Max', s2: 'Due Dec 10', act: 'Remind',
-        note: 'Max, please sign page 4 and send the scan or a photo of it here.' },
-      { id: 'kv-refs', key: 'refs', group: 'Done', thumbs: [13, 14, 12], title: 'Reference photos', short: 'Reference photos', who: 'Only Anna', s1: '6 photos from Anna', s2: 'Dec 3', act: 'See files',
+        senders: [
+          { name: 'Sofia', what: '31 photos', when: 'Today 12:40', thumbs: [5, 10, 7] },
+          { name: 'Taras', what: '18 photos and 2 videos', when: 'Today 09:15', thumbs: [6, 11] },
+          { name: 'Lida', what: '9 photos', when: 'Dec 7, 22:30', thumbs: [4] }
+        ], more: 20, waiting: [] },
+      { id: 'kv-contract', key: 'contract', done: false, title: 'Signed contract', short: 'Signed contract', who: 'Only Max', until: 'Dec 10', due: true,
+        expect: 1, sent: 0, unit: 'people', files: 0,
+        note: 'Max, please sign page 4 and send me the scan or a photo of it here.',
+        senders: [], waiting: [{ name: 'Max Kovalenko', what: 'Asked Dec 1. Opened the page Dec 6, nothing sent yet' }] },
+      { id: 'kv-refs', key: 'refs', done: true, cover: 13, title: 'Reference photos', short: 'Reference photos', who: 'Only Anna', until: 'Dec 3',
+        expect: 1, sent: 1, unit: 'people', files: 6, summary: '6 photos',
         note: 'Send me a few pictures you love, from anywhere. They help me see the light and the mood you want.',
-        detail: () => `
-          <div class="picks"><span>Anna sent 6 photos with a note: “Soft evening light, no posing please”</span>
-            <div class="row">${[13, 14, 12, 11, 1, 9].map((n) => `<img class="lt" src="${IMG(n, true)}" alt="">`).join('')}</div>
-          </div>
-          <div class="activity num">
-            <span class="soft">Dec 3, 20:41</span><span>Anna sent 6 photos</span>
-            <span class="soft">Dec 1, 10:15</span><span>You asked Anna</span>
-          </div>` }
+        senders: [{ name: 'Anna', what: '6 photos, with a note: “Soft evening light, no posing please”', when: 'Dec 3, 20:41', thumbs: [13, 14, 12, 11, 1, 9] }], waiting: [] }
     ]
   };
   const REQ_SETTINGS = [
-    { label: 'Who can send', values: ['Anyone with the link', 'Only people I name'] },
+    { label: 'Who can send', values: ['Anyone with the link', 'Only people I name'], extra: (v) => v ? `<div class="pw"><label for="rq-people">Their names or emails, separated by commas</label><input id="rq-people" type="text" value="${esc(R.draft.people)}" placeholder="Max Kovalenko, anna@example.com" autocomplete="off"></div>` : '' },
     { label: 'Collect until', values: ['Dec 20', 'Dec 31', 'Jan 15', 'No end date'] },
     { label: 'Ask for a name', values: ['On', 'Off'] },
     { label: 'Tell me', values: ['On every upload', 'Once a day', 'Never'] }
   ];
-  SETTING_GROUPS.rq = { list: REQ_SETTINGS, vals: () => R.draft.set };
-  const reqRow = (o) => {
-    const isOpen = !!(o.detail && R.open[o.key]);
-    return `
-    <div class="item${isOpen ? ' open' : ''}" data-ritem="${o.key}">
-      <div class="tr${o.detail ? ' can-open' : ''}">
-        <div class="thumbs${o.glyph || !o.thumbs ? ' glyph-lg' : ''}">${o.glyph || !o.thumbs ? FILE_GLYPH : thumbsOf(o.thumbs)}</div>
-        <div class="sub">${o.detail ? `<h2><button class="row-toggle" data-rtoggle="${o.key}" aria-expanded="${isOpen}">${esc(o.short)}</button></h2>` : `<h2>${esc(o.short)}</h2>`}<span>${o.who}</span><a class="soft plain" href="#r-${o.id}">filewave.app/r/${o.id}</a></div>
-        <div class="st"><b class="${o.fresh ? 'fresh' : ''}">${o.s1}</b><span>${o.s2}</span></div>
-        <button class="act" data-ract="${o.key}">${o.act}</button>
-      </div>
-      ${o.detail ? `<div class="detail-row"><span></span>${o.detail()}</div>` : ''}
-    </div>`;
+  SETTING_GROUPS.rq = { list: REQ_SETTINGS, vals: () => R.draft.set, after: (i) => {
+    const btn = $(`[data-set="rq:${i}"]`); if (btn) btn.querySelector('span').textContent = REQ_SETTINGS[i].values[R.draft.set[i]];
+    if (i === 0) { const old = $('.sheet .pw'); if (old) old.remove(); if (R.draft.set[0]) btn.closest('.setting').insertAdjacentHTML('afterend', REQ_SETTINGS[0].extra(1)); }
+  } };
+  const progressText = (r) => {
+    if (r.done) return `Done. ${r.summary} from ${r.senders[0].name}`;
+    if (!r.sent) return r.waiting.length ? `Waiting for ${r.waiting[0].name.split(' ')[0]}` : 'Nothing yet';
+    return `${r.files} files from ${r.sent} ${r.unit}`;
   };
-  function renderRequests() {
+  const untilText = (r) => r.done ? `Closed ${r.until}` : r.until === 'No end date' ? 'No end date' : `${r.due ? 'Due' : 'Until'} ${r.until}`;
+
+  function renderRequests(selId) {
     document.body.classList.remove('client');
-    const groups = [...new Set(R.list.map((r) => r.group))];
+    if (selId) { const f = R.list.find((r) => r.id === selId); if (f) R.sel = f.key; }
+    const hasSel = !!selId;
+    const groups = [['Open', R.list.filter((r) => !r.done)], ['Done', R.list.filter((r) => r.done)]].filter((g) => g[1].length);
+    const cur = R.list.find((r) => r.key === R.sel) || R.list[0];
     view.innerHTML = `
-    <div class="page requests">
+    <div class="page requests${hasSel ? ' has-sel' : ''}">
       <div class="t-head">
         <h1>Requests</h1>
         <button class="primary small" data-ract="new">${PLUS}New request</button>
       </div>
       <p class="t-lead soft">Ask clients and guests to send you files. They get a page to drop them on, no account needed.</p>
-      ${groups.map((g) => `<section class="grp"><p class="group">${g}</p><div class="list">${R.list.filter((r) => r.group === g).map(reqRow).join('')}</div></section>`).join('')}
-    </div>
-    ${R.sheet ? sheetMarkup() : ''}`;
-    if (R.sheet) afterSheet();
+      <div class="rq-split">
+        <nav class="rq-list" aria-label="Your requests">
+          ${groups.map(([g, rs]) => `<p class="group">${g}</p>${rs.map((r) => `
+            <a class="rq-item${r.key === cur.key ? ' on' : ''}" href="#requests/${r.id}" ${r.key === cur.key ? 'aria-current="true"' : ''}>
+              ${meter(r.sent / r.expect, 'sm')}
+              <span class="rq-t"><b>${esc(r.short)}</b><span class="soft num">${progressText(r)}</span></span>
+              <span class="rq-when soft num">${untilText(r)}</span>
+            </a>`).join('')}`).join('')}
+        </nav>
+        ${detailMarkup(cur)}
+      </div>
+    </div>`;
   }
-  const draftSlug = () => (R.draft.title || 'new').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'new';
+  function detailMarkup(r) {
+    const p = r.sent / r.expect;
+    const prog = r.done ? `<b>Done.</b> ${r.senders[0].name} sent ${r.summary}`
+      : r.sent ? `<b>${r.sent} of about ${r.expect} ${r.unit}</b> sent ${r.summary}`
+      : r.waiting.length ? `<b>Nothing yet.</b> Waiting for ${esc(r.waiting[0].name)}` : '<b>Nothing yet.</b> Share the link to start';
+    return `
+    <section class="rq-detail" aria-labelledby="rqd-h">
+      <a class="rq-back" href="#requests">All requests</a>
+      <div class="rqd-head">
+        ${meter(p, 'lg', !r.done && r.sent > 0)}
+        <div class="rqd-title">
+          <h2 id="rqd-h">${esc(r.short)}</h2>
+          <p class="soft">${r.who}. ${r.done ? 'Closed ' + r.until : r.until === 'No end date' ? 'No end date' : (r.due ? 'Due ' : 'Collecting until ') + r.until}</p>
+          <p class="rqd-prog num">${prog}</p>
+        </div>
+      </div>
+      ${r.done ? '' : `<div class="linkbox"><span>filewave.app/r/${r.id}</span><button data-ract="copy">Copy link</button></div>`}
+      <div class="link-row">
+        <a class="link-btn" href="#r-${r.id}">${r.done ? 'See the page they used' : 'Preview the page they see'}</a>
+        ${r.files ? `<button class="link-btn" data-ract="dl">Download all ${r.files} files</button>` : ''}
+      </div>
+      ${r.waiting.length ? `
+      <h3>Still waiting for</h3>
+      <ul class="people">${r.waiting.map((w) => `
+        <li><span class="slot" aria-hidden="true"></span><span class="pp"><b>${esc(w.name)}</b><span class="soft">${w.what}</span></span><button class="ghost" data-ract="remind">Remind</button></li>`).join('')}
+      </ul>` : ''}
+      ${r.senders.length ? `
+      <h3>${r.done ? 'What came in' : 'Who sent files'}</h3>
+      <ul class="people">${r.senders.map((s) => `
+        <li><img class="lead" src="${IMG(s.thumbs[0], true)}" alt=""><span class="pp"><b>${esc(s.name)}</b><span class="soft">${s.what}</span></span><span class="soft num when">${s.when}</span>
+          ${s.thumbs.length > 1 ? `<span class="pthumbs">${thumbRow(s.thumbs.slice(1))}</span>` : ''}</li>`).join('')}
+      </ul>
+      ${r.more ? `<p class="soft more-people">and ${r.more} more ${r.unit}</p>` : ''}` : ''}
+      ${!r.sent && !r.waiting.length ? `<p class="soft empty-note">When someone sends files, you will see who it was and what they sent here.</p>` : ''}
+    </section>`;
+  }
+  /* new request sheet, outside the app so the page behind can be made inert */
+  let sheetEl = null, sheetReturn = null;
   function sheetMarkup() {
     return `
-    <div class="scrim" data-ract="close"></div>
+    <div class="scrim" data-sact="close"></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
-      <div class="sheet-top"><h2 id="sheet-h">New request</h2><button class="x" data-ract="close" aria-label="Close">${X}</button></div>
+      <div class="sheet-top"><h2 id="sheet-h">New request</h2><button class="x" data-sact="close" aria-label="Close">${X}</button></div>
       <div class="panel in-sheet">
         <div class="fold"></div>
         <div class="fill">
@@ -501,7 +562,7 @@
         </div>
         <div class="pbody">
           <label class="field-label" for="rq-title">What you need</label>
-          <input id="rq-title" type="text" placeholder="For example, guest photos" value="${esc(R.draft.title)}">
+          <input id="rq-title" type="text" placeholder="For example, guest photos" value="${esc(R.draft.title)}" autocomplete="off">
           <label class="field-label" for="rq-note">Note for them, optional</label>
           <textarea id="rq-note" rows="2" placeholder="What to send and by when">${esc(R.draft.note)}</textarea>
           ${settingsMarkup('rq', REQ_SETTINGS, R.draft.set)}
@@ -510,93 +571,115 @@
       </div>
     </div>`;
   }
-  function afterSheet() {
+  function openSheet() {
+    closeSheet(true);
+    sheetReturn = document.activeElement;
+    sheetEl = document.createElement('div'); sheetEl.className = 'sheet-root';
+    sheetEl.innerHTML = sheetMarkup();
+    document.body.appendChild(sheetEl); lockPage(true); sheetEl._untrap = trapTab(sheetEl);
     paintReqActions();
-    const f = $('#rq-title'); if (f && !R.draft.made) f.focus();
-    document.body.classList.add('locked');
+    $('#rq-title').focus();
+  }
+  function closeSheet(silent) {
+    if (!sheetEl) return;
+    closeMenu(); sheetEl._untrap(); sheetEl.remove(); sheetEl = null; lockPage(false);
+    if (silent) return;
+    const back = sheetReturn && document.contains(sheetReturn) ? sheetReturn : ($('.rq-item.on') || $('[data-ract="new"]'));
+    if (back) back.focus();
   }
   function paintReqActions() {
     const a = $('#rq-actions'); if (!a) return;
     if (R.draft.made) {
-      a.innerHTML = `<div class="linkbox"><span>filewave.app/r/${R.draft.made}</span><button data-ract="copynew">Copy link</button></div>
-        <div class="link-row"><a class="link-btn" href="#r-${R.draft.made}">Open the page</a><button class="link-btn" data-ract="another">Ask for something else</button></div>`;
+      a.innerHTML = `<div class="linkbox"><span>filewave.app/r/${R.draft.made}</span><button data-sact="copy">Copy link</button></div>
+        <div class="link-row"><a class="link-btn" href="#r-${R.draft.made}" data-sact="go">Preview the page they see</a><button class="link-btn" data-sact="another">Ask for something else</button></div>`;
     } else {
-      a.innerHTML = `<button class="primary" data-ract="create" ${R.draft.title.trim() ? '' : 'disabled'}>Get link</button><span class="hint">You can change all of this later</span>`;
+      const ok = !!R.draft.title.trim();
+      a.innerHTML = `<button class="primary" data-sact="create" ${ok ? '' : 'disabled'}>Get link</button><span class="hint">${ok ? 'You can change all of this later' : 'Name what you need to get a link'}</span>`;
     }
   }
-  const closeSheet = () => { R.sheet = false; document.body.classList.remove('locked'); const s = $('.sheet'), sc = $('.scrim'); if (s) s.remove(); if (sc) sc.remove(); const b = $('[data-ract="new"]'); if (b) b.focus(); };
+  document.addEventListener('click', (e) => {
+    if (!sheetEl || !sheetEl.contains(e.target)) return;
+    const t = e.target.closest('[data-sact]'); if (!t) return;
+    const a = t.dataset.sact;
+    if (a === 'close') { closeSheet(); return; }
+    if (a === 'go') { closeSheet(true); return; }
+    if (a === 'create') {
+      const d = R.draft, slug = (d.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'new') + '-' + Math.floor(Math.random() * 90 + 10);
+      const named = d.set[0] === 1 ? d.people.split(',').map((x) => x.trim()).filter(Boolean) : [];
+      R.list.unshift({ id: slug, key: slug, done: false, fresh: true, ask: d.set[2] === 0, title: d.title.trim(), short: d.title.trim(), who: named.length ? 'Only ' + named.join(', ') : REQ_SETTINGS[0].values[d.set[0]],
+        until: REQ_SETTINGS[1].values[d.set[1]], expect: Math.max(1, named.length), sent: 0, unit: 'people', files: 0, note: d.note.trim(), senders: [],
+        waiting: named.map((n) => ({ name: n, what: 'Asked just now' })) });
+      d.made = slug; R.sel = slug;
+      if ($('.requests', view)) renderRequests();
+      paintReqActions(); toast('Request created. The link is ready'); $('[data-sact="copy"]').focus(); return;
+    }
+    if (a === 'copy') { copy(BASE + '#r-' + R.draft.made); t.textContent = 'Copied'; toast('Link copied'); return; }
+    if (a === 'another') { R.draft = { title: '', note: '', people: '', set: [0, 0, 0, 0], made: false }; openSheet(); }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetEl && !menu) closeSheet(); });
   view.addEventListener('click', (e) => {
     if (!$('.requests', view)) return;
-    const tg = e.target.closest('[data-rtoggle]') || (!e.target.closest('a,button,input') && e.target.closest('.requests .tr.can-open'));
-    if (tg) {
-      const item = tg.closest('.item'); const k = item.dataset.ritem;
-      R.open[k] = !R.open[k]; item.classList.toggle('open', R.open[k]);
-      const b = $('[data-rtoggle]', item); if (b) b.setAttribute('aria-expanded', R.open[k]);
-      return;
-    }
     const t = e.target.closest('[data-ract]'); if (!t) return;
     const a = t.dataset.ract;
-    if (a === 'new') { R.sheet = true; view.insertAdjacentHTML('beforeend', sheetMarkup()); afterSheet(); return; }
-    if (a === 'close') { closeSheet(); return; }
-    if (a === 'create') {
-      const slug = draftSlug(); R.draft.made = slug;
-      R.list.unshift({ id: slug, key: slug, group: 'Open', fresh: true, ask: R.draft.set[2] === 0, title: R.draft.title.trim(), short: R.draft.title.trim(), who: REQ_SETTINGS[0].values[R.draft.set[0]], s1: 'Nothing yet', s2: R.draft.set[1] === 3 ? 'No end date' : 'Collecting until ' + REQ_SETTINGS[1].values[R.draft.set[1]], act: 'Copy link', note: R.draft.note.trim() });
-      const list = $('.requests .list'); if (list) list.insertAdjacentHTML('afterbegin', reqRow(R.list[0]));
-      paintReqActions(); toast('Request created'); return;
-    }
-    if (a === 'copynew') { copy(BASE + '#r-' + R.draft.made); toast('Link copied'); return; }
-    if (a === 'another') { R.draft = { title: '', note: '', set: [0, 0, 0, 0], made: false }; const s = $('.sheet'), sc = $('.scrim'); s.remove(); sc.remove(); view.insertAdjacentHTML('beforeend', sheetMarkup()); afterSheet(); return; }
-    if (a === 'dl') { toast('Saving 154 files to Downloads'); return; }
-    const req = R.list.find((r) => r.key === a); if (!req) return;
-    if (req.act === 'Remind') { toast('Reminder sent to Max'); t.textContent = 'Reminded'; t.disabled = true; return; }
-    if (req.act === 'See files') { const item = t.closest('.item'); R.open[a] = !R.open[a]; item.classList.toggle('open', R.open[a]); return; }
-    copy(BASE + '#r-' + req.id); toast('Link copied');
+    const r = R.list.find((x) => x.key === R.sel);
+    if (a === 'new') { R.draft = R.draft.made ? { title: '', note: '', people: '', set: [0, 0, 0, 0], made: false } : R.draft; openSheet(); return; }
+    if (a === 'copy') { copy(BASE + '#r-' + r.id); t.textContent = 'Copied'; toast('Link copied'); return; }
+    if (a === 'dl') { toast(`Saving ${r.files} files to Downloads`); return; }
+    if (a === 'remind') { t.textContent = 'Reminded'; t.disabled = true; toast(`Reminder sent to ${r.waiting[0].name.split(' ')[0]}`); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && R.sheet && !menu) closeSheet(); });
 
   /* ---------- REQUEST PAGE (what a guest sees) ---------- */
-  const G = { files: [], p: 0, done: false, timer: null, name: '', sent: 0, reqId: '' };
+  const G = { files: [], p: 0, done: false, timer: null, name: '', reqId: '' };
   const GUEST_SAMPLE = () => [{ name: '14 photos from your phone', meta: 'HEIC and JPG', size: 86e6, thumb: IMG(8, true), kind: 'photo', count: 14 }, { name: 'First dance.mov', meta: '1 min 04 s', size: 212e6, thumb: IMG(6, true), kind: 'video' }];
   const gTotal = () => G.files.reduce((a, f) => a + f.size, 0);
   function renderGuest(id) {
     document.body.classList.add('client');
     const req = R.list.find((r) => r.id === id) || R.list[0];
-    if (G.reqId !== req.id) { cancelAnimationFrame(G.timer); Object.assign(G, { files: [], p: 0, done: false, sent: 0, reqId: req.id }); }
+    if (G.reqId !== req.id) { cancelAnimationFrame(G.timer); Object.assign(G, { files: [], p: 0, done: false, reqId: req.id }); }
+    G.req = req; G.askName = req.fresh ? req.ask && !/^Only /.test(req.who) : !/^Only /.test(req.who);
     const isGuests = req.key === 'guests';
-    const askName = req.fresh ? req.ask : true;
+    const head = `<header class="c-top"><b>Olena Kovalenko Photography</b><span class="soft who">asks you for files</span>${THEME_BTN}</header>`;
+    const note = req.note ? `<p class="g-note">${esc(req.note)}<br><span class="soft">Olena</span></p>` : '';
     view.innerHTML = `
-    <div class="client-wrap guest">
-      <header class="c-top"><b>Olena Kovalenko Photography</b><span class="soft who">asks you for files</span>${THEME_BTN}</header>
-      <section class="g-hero">
-        <h1>${esc(req.title)}</h1>
-        ${req.note ? `<p>${esc(req.note)}<br><span class="soft">Olena</span></p>` : ''}
-      </section>
+    <div class="client-wrap guest g-head">${head}</div>
+    ${req.cover ? `
+    <section class="g-cover">
+      <img src="${IMG(req.cover)}" alt="">
+      <div class="g-cover-in"><p>${isGuests ? 'Anna and Max, August 23' : 'For Anna and Max'}</p><h1>${esc(req.title)}</h1></div>
+    </section>` : `<div class="client-wrap guest"><section class="g-hero"><h1>${esc(req.title)}</h1>${note}</section></div>`}
+    <div class="client-wrap guest g-main${req.cover ? ' over' : ''}">
       <div class="g-body">
         <div class="g-panel-wrap"><div class="panel g-panel">
           <div class="fold"></div>
           <div class="fill" id="gf"></div>
           <div class="pbody" id="g-body"></div>
         </div></div>
-        ${isGuests ? `
         <aside class="g-side">
-          <p class="num" id="g-count"><b>148 photos and 6 videos</b><br><span class="soft">from 23 guests so far</span></p>
+          ${req.cover ? note : ''}
+          ${isGuests ? `
+          <p class="num g-count" id="g-count"><b>148 photos and 6 videos</b><br><span class="soft">from 23 guests so far</span></p>
           <div class="g-mosaic" id="g-mosaic">${[5, 10, 7, 6, 4, 11].map((n) => `<img src="${IMG(n, true)}" alt="">`).join('')}</div>
-          <p class="soft small-t" id="g-names">Sofia, Taras, Lida and 20 more</p>
-        </aside>` : ''}
+          <p class="soft small-t" id="g-names">Sofia, Taras, Lida and 20 more</p>` : ''}
+        </aside>
       </div>
       <footer class="c-foot"><span>Files reach Olena in full quality. No account needed.</span><a href="#requests">Sent with FileWave</a></footer>
-      <input type="file" id="g-picker" multiple hidden>
+      <input type="file" id="g-picker" multiple hidden accept="${isGuests ? 'image/*,video/*' : ''}">
     </div>`;
-    G.askName = askName;
     paintGuest();
   }
   function paintGuest() {
     const fill = $('#gf'), body = $('#g-body'); if (!fill) return;
-    const has = G.files.length > 0;
+    const has = G.files.length > 0, isGuests = G.req && G.req.key === 'guests';
+    const what = isGuests ? 'photos and videos' : 'files';
     if (!has) {
-      fill.innerHTML = `<div class="drop" id="drop">${MARK_LOW}<span>Drop photos and videos here</span><span class="links"><button class="link-btn" data-gact="pick">Choose files</button><button class="link-btn" data-gact="sample">Try with sample files</button></span></div>`;
+      fill.innerHTML = `<div class="drop" id="drop">${MARK_LOW}
+        <span class="on-desk">Drop ${what} here</span>
+        <span class="links on-desk"><button class="link-btn" data-gact="pick">Choose files</button><button class="link-btn" data-gact="sample">Try with sample files</button></span>
+        <button class="primary on-touch" data-gact="pick">Choose ${what}</button>
+        <button class="link-btn on-touch" data-gact="sample">Try with sample files</button>
+      </div>`;
     } else if (!$('#gf-level')) fill.innerHTML = fillMarkup('gf');
-    const nameField = G.askName ? `<label class="field-label" for="g-name">Your name, so Olena knows whose photos these are</label><input id="g-name" type="text" placeholder="For example, Sofia" value="${esc(G.name)}" autocomplete="given-name">` : '';
+    const nameField = G.askName ? `<label class="field-label" for="g-name">Your name, so Olena knows who sent them</label><input id="g-name" type="text" placeholder="For example, Sofia" value="${esc(G.name)}" autocomplete="given-name">` : '';
     if (G.done) {
       const c = $('#g-count');
       if (c) {
@@ -606,7 +689,7 @@
         const nm = G.name.trim(); $('#g-names').textContent = nm ? `${nm}, Sofia, Taras and 21 more` : 'You, Sofia, Taras and 21 more';
       }
       const who = G.name.trim() ? `Thank you, ${esc(G.name.trim())}.` : 'Thank you.';
-      body.innerHTML = `<div class="g-thanks"><p class="big-t">${who}</p><p class="soft">${G.files.length} ${G.files.length === 1 ? 'file' : 'files'}, ${fmtBytes(gTotal())}, reached Olena. You can close this page.</p><button class="link-btn" data-gact="again">Send more</button></div>`;
+      body.innerHTML = `<div class="g-thanks" role="status"><p class="big-t">${who}</p><p class="soft">${G.files.length} ${G.files.length === 1 ? 'file' : 'files'}, ${fmtBytes(gTotal())}, reached Olena. You can close this page.</p><button class="link-btn" data-gact="again">Send more</button></div>`;
     } else if (has) {
       body.innerHTML = `
         <div class="files-head"><span class="num">${G.files.length} ${G.files.length === 1 ? 'item' : 'items'}, ${fmtBytes(gTotal())}</span><button class="ghost" data-gact="pick">${PLUS}Add more</button></div>
@@ -615,7 +698,7 @@
         ${nameField}
         <span class="hint g-hint">Keep this page open until it says Done</span>`;
     } else {
-      body.innerHTML = `${nameField}<span class="hint g-hint">Photos and videos in full quality, up to 50 GB</span>`;
+      body.innerHTML = `${nameField}<span class="hint g-hint">${isGuests ? 'Photos and videos in full quality, up to 50 GB' : 'Any file type, up to 50 GB'}</span>`;
     }
     paintGuestFill();
   }
@@ -629,7 +712,7 @@
     if (G.done) { G.files = []; G.done = false; }
     G.files.push(...list);
     paintGuest();
-    runUpload(G, gTotal(), paintGuestFill, () => { paintGuest(); });
+    runUpload(G, gTotal(), paintGuestFill, () => { paintGuest(); const t = $('.g-thanks'); if (t) t.querySelector('button').focus({ preventScroll: true }); });
   }
   view.addEventListener('click', (e) => {
     if (!$('.guest', view)) return;
@@ -715,8 +798,8 @@
       <textarea id="sp-msg" rows="3" placeholder="For example, the one by the window is for my mum"></textarea>
       <div class="sp-btns"><button class="send-picks" data-m="send">Send picks</button><button class="big" data-m="close">Keep choosing</button></div>
     </div>`;
-    document.body.appendChild(m); document.body.classList.add('locked');
-    const close = () => { m.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', key); const b = $('[data-cact="send"]'); if (b) b.focus(); };
+    document.body.appendChild(m); lockPage(true); const untrap = trapTab(m);
+    const close = () => { m.remove(); untrap(); lockPage(false); document.removeEventListener('keydown', key); const b = $('[data-cact="send"]'); if (b) b.focus(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     m.addEventListener('click', (e) => {
@@ -747,6 +830,7 @@
 
   /* lightbox with circling */
   function openLightbox(n) {
+    const ret = document.activeElement;
     const lb = document.createElement('div');
     lb.className = 'lightbox'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-label', 'Slideshow');
     const draw = () => {
@@ -764,7 +848,7 @@
       const btn = $('.lb-pick', lb); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.textContent = on ? 'Circled' : 'Circle it';
       $('.lb-key', lb).textContent = `${pickCount()} of 40, press C`;
     };
-    const close = () => { lb.remove(); document.removeEventListener('keydown', key); document.body.classList.remove('locked'); };
+    const close = () => { lb.remove(); untrap(); document.removeEventListener('keydown', key); lockPage(false); if (ret && document.contains(ret)) ret.focus({ preventScroll: true }); };
     const key = (e) => {
       if (e.key === 'Escape') close();
       if (e.key === 'ArrowRight') go(1);
@@ -781,20 +865,20 @@
     lb.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     lb.addEventListener('touchend', (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); x0 = null; });
     document.addEventListener('keydown', key);
-    draw(); document.body.appendChild(lb); document.body.classList.add('locked'); $('.lb-next', lb).focus();
+    draw(); document.body.appendChild(lb); lockPage(true); const untrap = trapTab(lb); $('.lb-next', lb).focus();
   }
 
   /* ---------- ROUTER ---------- */
   function route() {
     const h = location.hash.replace(/^#\/?/, '').replace(/^t\//, 'kv-') || 'send';
     clearInterval(trTimer); closeMenu();
-    document.body.classList.remove('locked');
-    if (R.sheet && !h.startsWith('requests')) R.sheet = false;
+    lockPage(false);
+    closeSheet(true);
     document.querySelectorAll('.rail-links a').forEach((a) => a.classList.toggle('on', h.startsWith(a.dataset.route)));
     if (h.startsWith('kv-')) renderClient();
     else if (h.startsWith('r-')) renderGuest(h.slice(2));
     else if (h.startsWith('transfers')) renderTransfers();
-    else if (h.startsWith('requests')) renderRequests();
+    else if (h.startsWith('requests')) renderRequests(h.split('/')[1]);
     else renderSend();
     window.scrollTo(0, 0);
   }
