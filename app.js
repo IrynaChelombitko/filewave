@@ -9,6 +9,7 @@
     'M150 12C96 2 22 16 12 58C4 98 52 128 112 124C170 120 198 86 188 50C180 24 140 10 100 14',
     'M60 16C110 0 186 14 192 60C198 104 150 130 92 126C36 122 4 92 14 54C20 34 42 22 74 20'
   ];
+  const ALTS = ['Couple walking through the meadow', 'Hands with rings on the table', 'Anna laughing by the window', 'Max getting ready, black and white', 'Guests cheering at the door', 'First dance under the lights', 'The dinner table from above', 'Kiss in the farmhouse doorway', 'The dress before the ceremony', 'Max dancing with his grandmother', 'Long table at sunset', 'The two of them at blue hour'];
   const ring = (i) => `<svg class="ring" viewBox="0 0 200 134" preserveAspectRatio="none" aria-hidden="true"><path d="${RINGS[i % 3]}"/></svg>`;
   const FILE_GLYPH = '<svg viewBox="0 0 48 56" aria-hidden="true"><path d="M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z"/><path d="M33 1V11Q33 15 37 15H47"/></svg>';
   const MARK_LOW = '<svg width="34" height="40" viewBox="0 0 48 56" aria-hidden="true"><path class="mk-body" d="M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z"/><path class="mk-wave" d="M1 44Q8.67 39 16.33 44T31.67 44T47 44V50Q47 55 42 55H6Q1 55 1 50Z"/></svg>';
@@ -45,7 +46,7 @@
     if (b >= 1e3) return Math.round(b / 1e3) + ' KB';
     return b + ' B';
   };
-  const fromFiles = (files) => [...files].map((f) => ({ name: f.name, size: f.size, kind: /^image\//.test(f.type) ? 'photo' : /^video\//.test(f.type) ? 'video' : 'file', thumb: /^image\/(jpeg|png|gif|webp|avif)/.test(f.type) ? URL.createObjectURL(f) : null }));
+  const fromFiles = (files) => [...files].map((f) => ({ file: f, name: f.name, size: f.size, kind: /^image\//.test(f.type) ? 'photo' : /^video\//.test(f.type) ? 'video' : 'file', thumb: /^image\/(jpeg|png|gif|webp|avif)/.test(f.type) ? URL.createObjectURL(f) : null }));
 
   /* ---------- choice menu (settings) ---------- */
   let menu = null, menuAnchor = null;
@@ -134,13 +135,17 @@
     { label: 'Client can circle', values: ['Up to 40', 'Up to 20', 'Any number', 'Off'] },
     { label: 'Ask for a name', values: ['On', 'Off'] }
   ];
-  const S = { files: [], p: 0, done: false, wantLink: false, title: '', note: '', set: [0, 0, 0, 0], pw: 'linden-42', timer: null, copied: false, bg: 0 };
+  const S = { files: [], p: 0, done: false, wantLink: false, title: '', note: '', set: [0, 0, 0, 0], pw: 'linden-42', timer: null, copied: false, bg: 0, cover: null };
   const total = () => S.files.reduce((a, f) => a + f.size, 0);
   const LINK = 'filewave.app/t/kv-0412';
 
   const addFiles = (list) => {
     const wasEmpty = !S.files.length;
     S.files.push(...list);
+    list.filter((f) => f.kind === 'video' && f.file && !f.thumb).forEach((f) => grabFrame(f.file).then((src) => {
+      if (!src) return; f.thumb = src; f.frame = true;
+      if ($('.send', view)) paintCoverRow();
+    }));
     if (wasEmpty && !S.title) S.title = guessTitle();
     renderSend(true);
     S.copied = false;
@@ -193,6 +198,7 @@
           <input id="fw-title" type="text" placeholder="For example, Anna and Max" value="${esc(S.title)}">
           <label class="field-label" for="fw-note">Note on the page, optional</label>
           <textarea id="fw-note" rows="2" placeholder="A few words for your client">${esc(S.note)}</textarea>
+          ${hasFiles ? `<div class="setting cover-row"><span id="cv-l">Cover</span><button type="button" data-act="cover" aria-haspopup="dialog" aria-labelledby="cv-l cv-v"></button></div>` : ''}
           ${settingsMarkup('ss', SEND_SETTINGS, S.set)}
           <div class="actions" id="actions"></div>
         </div>
@@ -200,7 +206,7 @@
       <input type="file" id="picker" multiple hidden>
     </section>`;
     const v = $('video', view); if (v) { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); }
-    paintSendFill(); paintActions();
+    paintSendFill(); paintActions(); paintCoverRow();
   }
   function paintSendFill() {
     if (!S.files.length) return;
@@ -217,7 +223,7 @@
     if (has && S.done && S.wantLink) {
       a.innerHTML = `
         <div class="linkbox"><span>${LINK}</span><button data-act="copy">${S.copied ? 'Copied' : 'Copy link'}</button></div>
-        <div class="link-row"><button class="link-btn" data-act="share">Share</button><button class="link-btn" data-act="email">Email it</button><a class="link-btn" href="#kv-0412">Open the page</a></div>${pwLine}`;
+        <div class="link-row"><button class="link-btn" data-act="share">Share</button><button class="link-btn" data-act="email">Email it</button><a class="link-btn" href="#kv-0412">Open the page</a></div>${pwLine}${linkPreview()}`;
     } else if (has && S.wantLink) {
       a.innerHTML = `<button class="primary" disabled>Link ready at 100%</button><span class="hint">Keep this tab open. The link opens for your client once every file is checked.</span>`;
     } else {
@@ -275,9 +281,11 @@
     const act = t.dataset.act;
     if (t.dataset.rm !== undefined) {
       S.files.splice(+t.dataset.rm, 1);
+      if (S.cover && S.cover.kind === 'photo' && !photosOf().some((ph) => ph.src === S.cover.src)) S.cover = null;
       if (!S.files.length) { cancelAnimationFrame(S.timer); S.p = 0; S.done = false; S.wantLink = false; }
       renderSend(true); return;
     }
+    if (act === 'cover') { openTransferCover(); return; }
     if (act === 'pick') { $('#picker').click(); return; }
     if (act === 'sample') { addFiles(SAMPLE.map((f) => ({ ...f }))); return; }
     if (act === 'getlink') { S.wantLink = true; paintActions(); if (S.done) toast('The link is ready'); return; }
@@ -317,6 +325,119 @@
     if (!list.length) return;
     if ($('.guest', view)) guestAdd(list); else addFiles(list);
   });
+
+  /* ---------- COVER: what a page and its link preview open with ---------- */
+  const MARK_MINI = '<svg viewBox="0 0 48 56" aria-hidden="true"><path class="mk-body" d="M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z"/><path class="mk-wave" d="M1 40Q8.67 35 16.33 40T31.67 40T47 40V50Q47 55 42 55H6Q1 55 1 50Z"/></svg>';
+  const grabFrame = (file) => new Promise((res) => {
+    try {
+      const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true; v.src = URL.createObjectURL(file);
+      v.addEventListener('loadeddata', () => { v.currentTime = Math.min(1, (v.duration || 3) / 3); }, { once: true });
+      v.addEventListener('seeked', () => {
+        try { const c = document.createElement('canvas'); c.width = 640; c.height = Math.round(640 * (v.videoHeight || 360) / (v.videoWidth || 640)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82)); } catch (e) { res(null); }
+      }, { once: true });
+      v.addEventListener('error', () => res(null), { once: true });
+      setTimeout(() => res(null), 5000);
+    } catch (e) { res(null); }
+  });
+  /* photos a transfer can use as its cover, in shooting order */
+  const photosOf = () => {
+    if (!S.files.length || S.files.some((f) => f.name === 'Kovalenko wedding')) return ALTS.map((a, i) => ({ src: IMG(i + 1), thumb: IMG(i + 1, true), label: a }));
+    return S.files.filter((f) => f.thumb).map((f) => ({ src: f.thumb, thumb: f.thumb, label: f.frame ? 'Frame from ' + f.name : f.name, frame: !!f.frame }));
+  };
+  function coverOf() {
+    if (S.cover) return S.cover;
+    const ph = photosOf();
+    if (ph.length) return { kind: 'first', src: ph[0].src, thumb: ph[0].thumb, label: ph[0].frame ? ph[0].label : 'First photo', fx: 50, fy: 62 };
+    const vid = S.files.find((f) => f.kind === 'video');
+    return { kind: 'none', src: null, label: vid ? 'Title only, until the video frame is ready' : 'Title only' };
+  }
+  const titleOnly = (name) => `<div class="t-only">${MARK_MINI}<b>${esc(name || 'Untitled')}</b></div>`;
+  const cropOf = (c, name) => c.src ? `<img src="${c.src}" alt="" style="object-position:${c.fx}% ${c.fy}%">` : titleOnly(name);
+  const coverThumb = (c) => c.src ? `<img class="cv-thumb" src="${c.thumb || c.src}" alt="" style="object-position:${c.fx}% ${c.fy}%">` : `<span class="cv-thumb cv-none">${MARK_MINI}</span>`;
+
+  function openCoverPicker(o) {
+    const first = o.photos[0];
+    let cur = o.current && o.current.kind !== 'first' ? { ...o.current } : (o.current ? { ...o.current } : (first && o.firstIsDefault ? { kind: 'first', src: first.src, thumb: first.thumb, label: 'First photo', fx: 50, fy: 62 } : { kind: 'none', src: null, label: 'Title only' }));
+    const ret = document.activeElement;
+    const m = document.createElement('div'); m.className = 'modal-wrap';
+    const draw = (refocus) => {
+      m.innerHTML = `<div class="scrim" data-cv="close"></div>
+      <div class="sheet modal cover-modal" role="dialog" aria-modal="true" aria-labelledby="cv-h">
+        <div class="sheet-top"><h2 id="cv-h">${esc(o.title)}</h2><button class="x" data-cv="close" aria-label="Close">${X}</button></div>
+        <p class="soft cv-lead">${esc(o.lead)}</p>
+        <div class="cv-stage">
+          ${cur.src ? `<button class="cv-full" data-cv="focus" aria-label="What stays in frame. Use the arrow keys to move it"><img src="${cur.src}" alt=""><span class="cv-dot" style="left:${cur.fx}%;top:${cur.fy}%"></span></button>` : `<div class="cv-full cv-empty">${titleOnly(o.name)}</div>`}
+          <div class="cv-crops">
+            <figure><div class="cv-crop wide">${cropOf(cur, o.name)}</div><figcaption class="soft">Page and link preview</figcaption></figure>
+            <figure><div class="cv-crop tall">${cropOf(cur, o.name)}</div><figcaption class="soft">On a phone</figcaption></figure>
+          </div>
+        </div>
+        ${cur.src ? '<p class="soft small-t cv-tip">Tap the photo where the people or the subject are, so both crops keep them.</p>' : ''}
+        <p class="cv-label">${esc(o.sourceLabel)}</p>
+        ${o.photos.length ? `<div class="cv-strip" role="radiogroup" aria-label="${esc(o.sourceLabel)}">${o.photos.map((p, i) => `<button type="button" role="radio" aria-checked="${cur.src === p.src}" data-cvp="${i}" aria-label="${esc(p.label)}"><img src="${p.thumb}" alt="">${i === 0 && o.firstIsDefault ? '<span class="tag">First</span>' : ''}</button>`).join('')}</div>` : `<p class="soft small-t">${esc(o.emptyNote)}</p>`}
+        <div class="cv-alt"><button type="button" class="link-btn" data-cv="upload">Upload another image</button><button type="button" class="link-btn" data-cv="none" aria-pressed="${!cur.src}">${cur.src ? 'Use the title only' : 'Title only is on'}</button></div>
+        <p class="soft small-t cv-rule">${esc(o.rule)}</p>
+        <div class="sp-btns"><button type="button" class="send-picks" data-cv="use">Use this cover</button><button type="button" class="big" data-cv="close">Cancel</button></div>
+        <input type="file" accept="image/*" hidden id="cv-file">
+      </div>`;
+      const f = refocus && $(refocus, m); if (f) f.focus({ preventScroll: true });
+    };
+    draw();
+    document.body.appendChild(m); lockPage(true); const untrap = trapTab(m);
+    const close = () => { m.remove(); untrap(); lockPage(false); document.removeEventListener('keydown', key); if (ret && document.contains(ret)) ret.focus(); };
+    const key = (e) => {
+      if (e.key === 'Escape') { close(); return; }
+      if (document.activeElement && document.activeElement.dataset.cv === 'focus' && /^Arrow/.test(e.key)) {
+        e.preventDefault();
+        const d = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] }[e.key];
+        cur.fx = Math.max(0, Math.min(100, cur.fx + d[0])); cur.fy = Math.max(0, Math.min(100, cur.fy + d[1]));
+        if (cur.kind === 'first') cur.kind = 'photo';
+        draw('[data-cv="focus"]');
+      }
+    };
+    document.addEventListener('keydown', key);
+    m.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-cvp]');
+      if (p) { const ph = o.photos[+p.dataset.cvp]; cur = { kind: +p.dataset.cvp === 0 && o.firstIsDefault ? 'first' : 'photo', src: ph.src, thumb: ph.thumb, label: +p.dataset.cvp === 0 && o.firstIsDefault ? 'First photo' : o.pickedLabel(ph), fx: 50, fy: 55 }; draw(`[data-cvp="${p.dataset.cvp}"]`); return; }
+      const t = e.target.closest('[data-cv]'); if (!t) return;
+      const a = t.dataset.cv;
+      if (a === 'close') { close(); return; }
+      if (a === 'focus') {
+        const r = $('img', t).getBoundingClientRect();
+        cur.fx = Math.round(Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)));
+        cur.fy = Math.round(Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100)));
+        if (cur.kind === 'first') cur.kind = 'photo';
+        draw('[data-cv="focus"]'); return;
+      }
+      if (a === 'none') { cur = { kind: 'none', src: null, label: 'Title only' }; draw('[data-cv="none"]'); return; }
+      if (a === 'upload') { $('#cv-file', m).click(); return; }
+      if (a === 'use') { o.onUse(cur); close(); toast(cur.src ? 'Cover saved' : 'The page opens with the title'); }
+    });
+    m.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0]; if (!file) return;
+      const src = URL.createObjectURL(file);
+      cur = { kind: 'upload', src, thumb: src, label: 'Your own image', fx: 50, fy: 50 }; draw('[data-cv="focus"]');
+    });
+    const firstFocus = $('[aria-checked="true"]', m) || $('[data-cv="use"]', m); if (firstFocus) firstFocus.focus({ preventScroll: true });
+  }
+  const openTransferCover = () => openCoverPicker({
+    title: 'Cover for this page', name: S.title || 'Your photos',
+    lead: 'Your client sees it at the top of their page and in the link preview when you send the link in a message.',
+    sourceLabel: 'From this transfer', photos: photosOf(), firstIsDefault: true,
+    emptyNote: 'There are no photos in this transfer. Upload an image, or the page opens with the title.',
+    rule: 'If you do not choose, the first photo becomes the cover. With only videos, a frame from the first one is used. With documents only, the page opens with the title.',
+    current: coverOf(), pickedLabel: () => 'Photo you chose',
+    onUse: (c) => { S.cover = c.kind === 'first' ? null : c; paintCoverRow(); paintActions(); }
+  });
+  function paintCoverRow() {
+    const b = $('[data-act="cover"]'); if (!b) return;
+    const c = coverOf();
+    b.innerHTML = `${coverThumb(c)}<span id="cv-v">${esc(c.label)}</span>${CHEV}`;
+  }
+  const linkPreview = () => {
+    const c = coverOf(), n = S.files.some((f) => f.name === 'Kovalenko wedding') ? '312 photos and a PDF' : `${S.files.length} ${S.files.length === 1 ? 'file' : 'files'}`;
+    return `<div class="lp-wrap"><span class="soft small-t">How the link looks in a message</span><div class="lp"><div class="lp-img">${cropOf(c, S.title)}</div><div class="lp-t"><b>${esc(S.title || 'Your files')}</b><span>${n} from Olena Kovalenko Photography</span><span class="soft">filewave.app</span></div></div></div>`;
+  };
 
   /* ---------- TRANSFERS ---------- */
   const T = { tab: 'sent', q: '', film: 48, filmPaused: false, renewed: false, open: { wedding: true } };
@@ -424,9 +545,11 @@
 
   /* ---------- dialogs: keep the page behind out of reach ---------- */
   const FOCUSABLE = 'a[href],button:not([disabled]),input:not([type=hidden]),textarea,select,[tabindex]:not([tabindex="-1"])';
+  const traps = [];
   function trapTab(container) {
+    traps.push(container);
     const h = (e) => {
-      if (e.key !== 'Tab' || e.defaultPrevented || menu) return;
+      if (e.key !== 'Tab' || e.defaultPrevented || menu || traps[traps.length - 1] !== container) return;
       const f = $$(FOCUSABLE, container).filter((el) => el.getClientRects().length && !el.hidden);
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1], inside = container.contains(document.activeElement);
@@ -434,9 +557,10 @@
       else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
     };
     document.addEventListener('keydown', h);
-    return () => document.removeEventListener('keydown', h);
+    return () => { document.removeEventListener('keydown', h); const i = traps.indexOf(container); if (i > -1) traps.splice(i, 1); };
   }
-  const lockPage = (on) => { const app = $('.app'); if (app) app.inert = on; document.body.classList.toggle('locked', on); };
+  let locks = 0;
+  const lockPage = (on) => { locks = on === 'reset' ? 0 : Math.max(0, locks + (on ? 1 : -1)); const app = $('.app'); if (app) app.inert = locks > 0; document.body.classList.toggle('locked', locks > 0); };
 
   /* ---------- REQUESTS ---------- */
   const FILE_PATH = 'M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z';
@@ -449,9 +573,9 @@
   const thumbRow = (ns) => ns.map((n) => `<img src="${IMG(n, true)}" alt="">`).join('');
   const R = {
     sel: 'guests',
-    draft: { title: '', note: '', people: '', set: [0, 0, 0, 0], made: false },
+    draft: { title: '', note: '', people: '', cover: null, set: [0, 0, 0, 0], made: false },
     list: [
-      { id: 'kv-guests', key: 'guests', done: false, cover: 12, title: 'Your photos from the wedding', short: 'Guest photos', who: 'Anyone with the link', until: 'Dec 20',
+      { id: 'kv-guests', key: 'guests', done: false, cover: { kind: 'photo', src: IMG(12), thumb: IMG(12, true), label: 'Blue hour, from Kovalenko wedding', fx: 50, fy: 88 }, title: 'Your photos from the wedding', short: 'Guest photos', who: 'Anyone with the link', until: 'Dec 20',
         expect: 60, sent: 23, unit: 'guests', files: 154, summary: '148 photos and 6 videos',
         note: 'Anna and Max asked me to gather everything you shot on August 23. Drop your photos and videos here, in full quality. Until December 20.',
         senders: [
@@ -463,7 +587,7 @@
         expect: 1, sent: 0, unit: 'people', files: 0,
         note: 'Max, please sign page 4 and send me the scan or a photo of it here.',
         senders: [], waiting: [{ name: 'Max Kovalenko', what: 'Asked Dec 1. Opened the page Dec 6, nothing sent yet' }] },
-      { id: 'kv-refs', key: 'refs', done: true, cover: 13, title: 'Reference photos', short: 'Reference photos', who: 'Only Anna', until: 'Dec 3',
+      { id: 'kv-refs', key: 'refs', done: true, cover: null, title: 'Reference photos', short: 'Reference photos', who: 'Only Anna', until: 'Dec 3',
         expect: 1, sent: 1, unit: 'people', files: 6, summary: '6 photos',
         note: 'Send me a few pictures you love, from anywhere. They help me see the light and the mood you want.',
         senders: [{ name: 'Anna', what: '6 photos, with a note: “Soft evening light, no posing please”', when: 'Dec 3, 20:41', thumbs: [13, 14, 12, 11, 1, 9] }], waiting: [] }
@@ -529,6 +653,7 @@
         </div>
       </div>
       ${r.done ? '' : `<div class="linkbox"><span>filewave.app/r/${r.id}</span><button data-ract="copy">Copy link</button></div>`}
+      <div class="rqd-cover"><span class="soft">Cover</span>${coverThumb(r.cover || { src: null })}<span class="rqd-cv">${r.cover ? esc(r.cover.label) : 'Title only'}</span>${r.done ? '' : '<button class="link-btn" data-ract="cover">Change</button>'}</div>
       <div class="link-row">
         <a class="link-btn" href="#r-${r.id}">${r.done ? 'See the page they used' : 'Preview the page they see'}</a>
         ${r.files ? `<button class="link-btn" data-ract="dl">Download all ${r.files} files</button>` : ''}
@@ -548,6 +673,16 @@
       ${!r.sent && !r.waiting.length ? `<p class="soft empty-note">When someone sends files, you will see who it was and what they sent here.</p>` : ''}
     </section>`;
   }
+
+  const sheetCoverInner = () => { const c = R.draft.cover || { src: null }; return `${coverThumb(c)}<span id="rcv-v">${c.src ? esc(c.label) : 'Title only'}</span>${CHEV}`; };
+  const openRequestCover = (current, name, done) => openCoverPicker({
+    title: 'Cover for the request page', name,
+    lead: 'People see it at the top of the page where they send you files.',
+    sourceLabel: 'From Kovalenko wedding, your transfer to Anna and Max', photos: ALTS.map((a, i) => ({ src: IMG(i + 1), thumb: IMG(i + 1, true), label: a })), firstIsDefault: false,
+    emptyNote: '', rule: 'If you do not choose, the page opens with the title. Files people send never become the cover on their own.',
+    current: current || { kind: 'none', src: null, label: 'Title only' }, pickedLabel: () => 'From Kovalenko wedding',
+    onUse: (c) => done(c.src ? c : null)
+  });
   /* new request sheet, outside the app so the page behind can be made inert */
   let sheetEl = null, sheetReturn = null;
   function sheetMarkup() {
@@ -565,6 +700,7 @@
           <input id="rq-title" type="text" placeholder="For example, guest photos" value="${esc(R.draft.title)}" autocomplete="off">
           <label class="field-label" for="rq-note">Note for them, optional</label>
           <textarea id="rq-note" rows="2" placeholder="What to send and by when">${esc(R.draft.note)}</textarea>
+          <div class="setting cover-row"><span id="rcv-l">Cover</span><button type="button" data-sact="cover" aria-haspopup="dialog" aria-labelledby="rcv-l rcv-v">${sheetCoverInner()}</button></div>
           ${settingsMarkup('rq', REQ_SETTINGS, R.draft.set)}
           <div class="actions" id="rq-actions"></div>
         </div>
@@ -605,8 +741,8 @@
     if (a === 'go') { closeSheet(true); return; }
     if (a === 'create') {
       const d = R.draft, slug = (d.title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'new') + '-' + Math.floor(Math.random() * 90 + 10);
-      const named = d.set[0] === 1 ? d.people.split(',').map((x) => x.trim()).filter(Boolean) : [];
-      R.list.unshift({ id: slug, key: slug, done: false, fresh: true, ask: d.set[2] === 0, title: d.title.trim(), short: d.title.trim(), who: named.length ? 'Only ' + named.join(', ') : REQ_SETTINGS[0].values[d.set[0]],
+      const cover = d.cover || null, named = d.set[0] === 1 ? d.people.split(',').map((x) => x.trim()).filter(Boolean) : [];
+      R.list.unshift({ id: slug, key: slug, done: false, fresh: true, cover, ask: d.set[2] === 0, title: d.title.trim(), short: d.title.trim(), who: named.length ? 'Only ' + named.join(', ') : REQ_SETTINGS[0].values[d.set[0]],
         until: REQ_SETTINGS[1].values[d.set[1]], expect: Math.max(1, named.length), sent: 0, unit: 'people', files: 0, note: d.note.trim(), senders: [],
         waiting: named.map((n) => ({ name: n, what: 'Asked just now' })) });
       d.made = slug; R.sel = slug;
@@ -614,17 +750,19 @@
       paintReqActions(); toast('Request created. The link is ready'); $('[data-sact="copy"]').focus(); return;
     }
     if (a === 'copy') { copy(BASE + '#r-' + R.draft.made); t.textContent = 'Copied'; toast('Link copied'); return; }
-    if (a === 'another') { R.draft = { title: '', note: '', people: '', set: [0, 0, 0, 0], made: false }; openSheet(); }
+    if (a === 'cover') { openRequestCover(R.draft.cover, R.draft.title || 'Your request', (c) => { R.draft.cover = c; const b = $('[data-sact="cover"]'); if (b) { b.innerHTML = sheetCoverInner(); b.focus(); } }); return; }
+    if (a === 'another') { R.draft = { title: '', note: '', people: '', cover: null, set: [0, 0, 0, 0], made: false }; openSheet(); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetEl && !menu) closeSheet(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetEl && !menu && !$('.modal-wrap')) closeSheet(); });
   view.addEventListener('click', (e) => {
     if (!$('.requests', view)) return;
     const t = e.target.closest('[data-ract]'); if (!t) return;
     const a = t.dataset.ract;
     const r = R.list.find((x) => x.key === R.sel);
-    if (a === 'new') { R.draft = R.draft.made ? { title: '', note: '', people: '', set: [0, 0, 0, 0], made: false } : R.draft; openSheet(); return; }
+    if (a === 'new') { R.draft = R.draft.made ? { title: '', note: '', people: '', cover: null, set: [0, 0, 0, 0], made: false } : R.draft; openSheet(); return; }
     if (a === 'copy') { copy(BASE + '#r-' + r.id); t.textContent = 'Copied'; toast('Link copied'); return; }
     if (a === 'dl') { toast(`Saving ${r.files} files to Downloads`); return; }
+    if (a === 'cover') { openRequestCover(r.cover, r.title, (c) => { r.cover = c; renderRequests(location.hash.split('/')[1]); const b = $('[data-ract="cover"]'); if (b) b.focus(); }); return; }
     if (a === 'remind') { t.textContent = 'Reminded'; t.disabled = true; toast(`Reminder sent to ${r.waiting[0].name.split(' ')[0]}`); }
   });
 
@@ -644,8 +782,8 @@
     <div class="client-wrap guest g-head">${head}</div>
     ${req.cover ? `
     <section class="g-cover">
-      <img src="${IMG(req.cover)}" alt="">
-      <div class="g-cover-in"><p>${isGuests ? 'Anna and Max, August 23' : 'For Anna and Max'}</p><h1>${esc(req.title)}</h1></div>
+      <img src="${req.cover.src}" alt="" style="object-position:${req.cover.fx}% ${req.cover.fy}%">
+      <div class="g-cover-in">${isGuests ? '<p>Anna and Max, August 23</p>' : ''}<h1>${esc(req.title)}</h1></div>
     </section>` : `<div class="client-wrap guest"><section class="g-hero"><h1>${esc(req.title)}</h1>${note}</section></div>`}
     <div class="client-wrap guest g-main${req.cover ? ' over' : ''}">
       <div class="g-body">
@@ -725,20 +863,22 @@
 
   /* ---------- CLIENT PAGE ---------- */
   const DAY = [[9, '10:40', 'The dress'], [4, '11:15', 'Max gets ready'], [5, '14:30', 'Out of the door'], [7, '18:05', 'Dinner'], [6, '21:20', 'First dance'], [12, '22:10', 'Blue hour']];
-  const ALTS = ['Couple walking through the meadow', 'Hands with rings on the table', 'Anna laughing by the window', 'Max getting ready, black and white', 'Guests cheering at the door', 'First dance under the lights', 'The dinner table from above', 'Kiss in the farmhouse doorway', 'The dress before the ceremony', 'Max dancing with his grandmother', 'Long table at sunset', 'The two of them at blue hour'];
   const picked = new Set([2, 3, 8, 10]);
   const C = { sentAt: null, sentSet: null, dl: null };
   const pickCount = () => picked.size + 8;
   const sameAsSent = () => C.sentSet && C.sentSet.size === picked.size && [...picked].every((n) => C.sentSet.has(n));
   function renderClient() {
     document.body.classList.add('client');
+    const cv = (!S.files.length || S.files.some((f) => f.name === 'Kovalenko wedding')) ? coverOf() : { kind: 'first', src: IMG(1), fx: 50, fy: 62 };
+    const btns = `<div class="btns"><button class="big solid" data-cact="dl">${DL}Download all, 18.4 GB</button><button class="big" data-cact="show">Slideshow</button></div>`;
+    const sub = 'August 23, the old farmhouse near Zhovkva. The day from 10:40 to midnight';
     view.innerHTML = `
-    <div class="client-wrap">
+    <div class="client-wrap${cv.src ? ' g-head' : ''}">
       <header class="c-top"><b>Olena Kovalenko Photography</b><span class="soft who">shared 312 photos with you</span>${THEME_BTN}</header>
-      <section class="c-hero">
-        <div class="grow"><h1>Anna and Max</h1><p>August 23, the old farmhouse near Zhovkva. The day from 10:40 to midnight</p></div>
-        <div class="btns"><button class="big solid" data-cact="dl">${DL}Download all, 18.4 GB</button><button class="big" data-cact="show">Slideshow</button></div>
-      </section>
+      ${cv.src ? '' : `<section class="c-hero"><div class="grow"><h1>Anna and Max</h1><p>${sub}</p></div>${btns}</section>`}
+    </div>
+    ${cv.src ? `<section class="c-cover"><img class="c-cover-img" src="${cv.src}" alt="" style="object-position:${cv.fx}% ${cv.fy}%"><div class="c-cover-in"><div class="grow"><p>${sub}</p><h1>Anna and Max</h1></div>${btns}</div></section>` : ''}
+    <div class="client-wrap client-page">
       <div class="strip">${DAY.map(([n, tm, lab]) => `<figure><button class="strip-btn" data-open="${n}" aria-label="Open ${lab}"><img src="${IMG(n)}" alt="${lab}" loading="lazy"></button><figcaption class="num"><b>${tm}</b><span class="soft">${lab}</span></figcaption></figure>`).join('')}</div>
       <section class="c-note">
         <p>Anna, Max, here is the whole day, 312 photos. Circle the ones you want in the album, up to 40, and send them to me by December 15.<br><span class="soft">Olena</span></p>
@@ -773,7 +913,7 @@
     return on;
   };
   view.addEventListener('click', (e) => {
-    if (!$('.c-hero', view)) return;
+    if (!$('.client-page', view)) return;
     const ph = e.target.closest('[data-photo]');
     if (ph) {
       const n = +ph.dataset.photo;
@@ -872,8 +1012,9 @@
   function route() {
     const h = location.hash.replace(/^#\/?/, '').replace(/^t\//, 'kv-') || 'send';
     clearInterval(trTimer); closeMenu();
-    lockPage(false);
     closeSheet(true);
+    $$('.modal-wrap, .lightbox').forEach((x) => x.remove());
+    lockPage('reset');
     document.querySelectorAll('.rail-links a').forEach((a) => a.classList.toggle('on', h.startsWith(a.dataset.route)));
     if (h.startsWith('kv-')) renderClient();
     else if (h.startsWith('r-')) renderGuest(h.slice(2));
