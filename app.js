@@ -141,14 +141,14 @@
     $('#fhead').classList.toggle('on-amber', levelPx > fill.offsetHeight - 40);
     $('#frow').classList.toggle('on-amber', levelPx > 30);
   }
-  const LINK = 'irynachelombitko.github.io/filewave/#/t/kv-0412';
+  const LINK = 'irynachelombitko.github.io/filewave/#kv-0412';
   function paintActions() {
     const a = $('#actions'); if (!a) return;
     const has = S.files.length > 0;
     if (has && S.done && S.wantLink) {
       a.innerHTML = `
         <div class="linkbox"><span>filewave.app/t/kv-0412</span><button data-act="copy">${S.copied ? 'Copied' : 'Copy link'}</button></div>
-        <div class="link-row"><button class="link-btn" data-act="share">Share</button><button class="link-btn" data-act="email">Email it</button><a class="link-btn" href="#/t/kv-0412">Open the page</a></div>`;
+        <div class="link-row"><button class="link-btn" data-act="share">Share</button><button class="link-btn" data-act="email">Email it</button><a class="link-btn" href="#kv-0412">Open the page</a></div>`;
     } else if (has && S.wantLink) {
       a.innerHTML = `<button class="primary" disabled>Link ready at 100%</button><span class="hint">Keep this tab open. You can share the link in a moment.</span>`;
     } else {
@@ -227,7 +227,7 @@
       </div>
       <p class="group">This week</p>
       <div class="list">
-        ${row({ open: true, thumbs: thumbs([1, 3, 6]), title: 'Kovalenko wedding', meta: '312 photos, 18.4 GB', to: 'Link, opened by Anna and Max', s1: 'Downloaded by Anna', s2: 'Today, 14:32. Link works until Dec 15', act: 'Open page', href: '#/t/kv-0412' })}
+        ${row({ open: true, thumbs: thumbs([1, 3, 6]), title: 'Kovalenko wedding', meta: '312 photos, 18.4 GB', to: 'Link, opened by Anna and Max', s1: 'Downloaded by Anna', s2: 'Today, 14:32. Link works until Dec 15', act: 'Open page', href: '#kv-0412' })}
         <div class="detail-row">
           <span></span>
           <div class="picks"><span>Anna circled 12 photos for the album</span>
@@ -302,7 +302,7 @@
           <figure><figcaption class="num"><span>${4100 + n * 9}</span><b data-flag="${n}">${on ? 'Picked' : ''}</b></figcaption>
           <button class="photo${on ? ' on' : ''}" data-photo="${n}" aria-pressed="${on}" aria-label="${alt}"><img src="${IMG(n)}" alt="${alt}" loading="lazy">${ring(n)}</button></figure>`; }).join('')}
       </section>
-      <footer class="c-foot"><span>All 312 files arrived intact</span><a href="#/send">Sent with FileWave</a></footer>
+      <footer class="c-foot"><span>All 312 files arrived intact</span><a href="#send">Sent with FileWave</a></footer>
     </div>
     <div class="dock"><div class="m num"><b id="pc2">${pickCount()} of 40 circled</b><div class="meter"><i id="pm2" style="width:${pickCount() / 40 * 100}%"></i></div></div><button class="send-picks" data-cact="send">Send picks</button></div>`;
   }
@@ -345,10 +345,10 @@
 
   /* ---------- ROUTER ---------- */
   function route() {
-    const h = location.hash.replace(/^#\/?/, '') || 'send';
+    const h = location.hash.replace(/^#\/?/, '').replace(/^t\//, 'kv-') || 'send';
     clearInterval(trTimer);
     document.querySelectorAll('.rail-links a').forEach((a) => a.classList.toggle('on', h.startsWith(a.dataset.route)));
-    if (h.startsWith('t/')) renderClient();
+    if (h.startsWith('kv-')) renderClient();
     else if (h.startsWith('transfers')) renderTransfers();
     else if (h.startsWith('requests')) renderRequests();
     else renderSend();

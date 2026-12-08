@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FileWave</title>
+<meta name="claude:search" content="A clickable prototype of FileWave, a file transfer app for photographers. Drop files, watch the panel fill as they upload, get a link, track who opened it, and see the client page where people circle favourite photos. Light and dark themes, works on desktop and phone.">
 <meta name="description" content="FileWave: send a whole photo shoot to your client with one link. UX/UI concept by Iryna Chelombitko.">
 <meta property="og:title" content="FileWave">
 <meta property="og:description" content="Send a whole photo shoot to your client with one link. UX/UI concept by Iryna Chelombitko.">
 <meta property="og:image" content="assets/og.jpg">
 <meta name="theme-color" content="#191817">
+<link rel="artifact-thumbnail" href="assets/og.jpg">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,13 +23,13 @@
 <body>
 <div class="app">
   <nav class="rail" aria-label="Main">
-    <a class="rail-logo" href="#/send" aria-label="FileWave, send">
+    <a class="rail-logo" href="#send" aria-label="FileWave, send">
       <svg width="26" height="30" viewBox="0 0 48 56" aria-hidden="true"><path class="mk-body" d="M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z"/><path class="mk-wave" d="M1 32Q8.67 27 16.33 32T31.67 32T47 32V50Q47 55 42 55H6Q1 55 1 50Z"/><path class="mk-fold" d="M33 1V11Q33 15 37 15H47Z"/></svg>
     </a>
     <div class="rail-links">
-      <a href="#/send" data-route="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Send</a>
-      <a href="#/transfers" data-route="transfers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg>Transfers</a>
-      <a href="#/requests" data-route="requests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v10M8 11l4 4 4-4M5 19h14"/></svg>Requests</a>
+      <a href="#send" data-route="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>Send</a>
+      <a href="#transfers" data-route="transfers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/></svg>Transfers</a>
+      <a href="#requests" data-route="requests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v10M8 11l4 4 4-4M5 19h14"/></svg>Requests</a>
     </div>
     <div class="rail-end">
       <button class="theme-btn" type="button" aria-label="Switch theme"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg></button>
