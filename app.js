@@ -93,6 +93,7 @@
     const px = fill.offsetHeight * st.p / 100;
     lvl.style.height = Math.round(px) + 'px';
     fill.classList.toggle('done', st.done);
+    fill.classList.toggle('stalled', !!st.paused && !st.done);
     $('#' + id + '-pct').textContent = st.done ? 'Done' : Math.floor(st.p) + '%';
     $('#' + id + '-head').textContent = head;
     $('#' + id + '-det').textContent = detail;
@@ -213,21 +214,22 @@
     const bytes = total(), sent = bytes * S.p / 100;
     const n = S.files.length;
     paintLevel('sf', S,
-      S.done ? 'Uploaded, every file checked' : S.paused ? `Paused, ${n} ${n === 1 ? 'item' : 'items'}` : `Uploading ${n} ${n === 1 ? 'item' : 'items'}`,
-      S.done ? 'The link is ready\nto share' : S.paused ? `${fmtBytes(sent)} of ${fmtBytes(bytes)}\nWaiting for you` : `${fmtBytes(sent)} of ${fmtBytes(bytes)}\n${(speedAt(S.p) / 1e6).toFixed(0)} MB/s, ${timeLeft(bytes, S.p)}`);
+      S.done ? 'Uploaded, every file checked' : S.offline ? 'No connection' : S.paused ? `Paused, ${n} ${n === 1 ? 'item' : 'items'}` : `Uploading ${n} ${n === 1 ? 'item' : 'items'}`,
+      S.done ? 'The link is ready\nto share' : S.offline ? `${fmtBytes(sent)} of ${fmtBytes(bytes)}\nResumes on its own` : S.paused ? `${fmtBytes(sent)} of ${fmtBytes(bytes)}\nWaiting for you` : `${fmtBytes(sent)} of ${fmtBytes(bytes)}\n${(speedAt(S.p) / 1e6).toFixed(0)} MB/s, ${timeLeft(bytes, S.p)}`);
   }
   function paintActions() {
     const a = $('#actions'); if (!a) return;
     const has = S.files.length > 0;
+    const offline = S.offline && !S.done ? `<p class="offline-note" role="status"><b>Connection lost.</b> Nothing is lost: the upload goes on from ${Math.floor(S.p)}% when you are back online.</p>` : '';
     const pwLine = S.set[1] ? `<span class="hint">Password: <b>${esc(S.pw)}</b>. Send it separately from the link.</span>` : '';
     if (has && S.done && S.wantLink) {
       a.innerHTML = `
         <div class="linkbox"><span>${LINK}</span><button data-act="copy">${S.copied ? 'Copied' : 'Copy link'}</button></div>
         <div class="link-row"><button class="link-btn" data-act="share">Share</button><button class="link-btn" data-act="email">Email it</button><a class="link-btn" href="#kv-0412">Open the page</a></div>${pwLine}${linkPreview()}`;
     } else if (has && S.wantLink) {
-      a.innerHTML = `<button class="primary" disabled>Link ready at 100%</button><span class="hint">Keep this tab open. The link opens for your client once every file is checked.</span>`;
+      a.innerHTML = `${offline}<button class="primary" disabled>Link ready at 100%</button><span class="hint">Keep this tab open. The link opens for your client once every file is checked.</span>`;
     } else {
-      a.innerHTML = `<button class="primary" data-act="getlink" ${has ? '' : 'disabled'}>Get link</button>${has && !S.done ? `<span class="hint">${S.paused ? '<button class="link-btn" data-act="resume">Resume upload</button>' : '<button class="link-btn quiet" data-act="pause">Pause upload</button>'}</span>` : ''}`;
+      a.innerHTML = `${offline}<button class="primary" data-act="getlink" ${has ? '' : 'disabled'}>Get link</button>${has && !S.done && !S.offline ? `<span class="hint">${S.paused ? '<button class="link-btn" data-act="resume">Resume upload</button>' : '<button class="link-btn quiet" data-act="pause">Pause upload</button>'}</span>` : ''}`;
     }
   }
   function openBgPicker(anchor) {
@@ -464,7 +466,14 @@
           <span class="soft">Dec 6, 11:14</span><span>You emailed the link to Max</span>
         </div>` },
     { group: 'Earlier', id: 'print', thumbs: [13, 14], title: 'Carpathians, for print', meta: '24 photos, 2.2 GB', to: 'Emailed to Fotolab Lviv', s1: 'Downloaded', s2: 'Dec 4, 09:12', act: 'Copy link' },
-    { group: 'Earlier', id: 'contract', glyph: true, title: 'Kovalenko contract.pdf', meta: '4 pages, 1.2 MB', to: 'Link, opened by Anna', s1: 'Link expired', s2: 'Nov 30', act: 'Renew', err: true }
+    { group: 'Earlier', id: 'contract', glyph: true, title: 'Kovalenko contract.pdf', meta: '4 pages, 1.2 MB', to: 'Link, opened by Anna', s1: 'Link expired', s2: 'Nov 30', act: 'Renew', err: true,
+      detail: () => `
+        <div class="picks"><span>${T.renewed ? 'The link works again until Dec 22' : 'Anna tried to open it yesterday and asked you to renew it'}</span><a class="link-btn" href="#kv-expired">See what Anna sees</a></div>
+        <div class="activity num">
+          <span class="soft">Yesterday 18:02</span><span>Anna asked you to renew the link</span>
+          <span class="soft">Nov 30</span><span>The link stopped working</span>
+          <span class="soft">Nov 16, 10:30</span><span>Anna downloaded it</span>
+        </div>` }
   ];
   const RECEIVED = [
     { group: 'From your requests', id: 'r-guests', thumbs: [5, 6, 10], title: 'Guest photos', meta: '148 photos, 6 videos, 3.1 GB', to: 'From 23 guests', s1: 'Still arriving', s2: 'Sofia sent 31 today', act: 'Open request', href: '#requests' },
@@ -843,8 +852,8 @@
   function paintGuestFill() {
     if (!G.files.length) return;
     const bytes = gTotal(), sent = bytes * G.p / 100;
-    paintLevel('gf', G, G.done ? 'Olena has them now' : `Sending ${G.files.length} ${G.files.length === 1 ? 'item' : 'items'} to Olena`,
-      G.done ? `${fmtBytes(bytes)}\nevery file checked` : `${fmtBytes(sent)} of ${fmtBytes(bytes)}\n${timeLeft(bytes, G.p)}`);
+    paintLevel('gf', G, G.done ? 'Olena has them now' : G.offline ? 'No connection. Keep this page open' : `Sending ${G.files.length} ${G.files.length === 1 ? 'item' : 'items'} to Olena`,
+      G.done ? `${fmtBytes(bytes)}\nevery file checked` : G.offline ? `${fmtBytes(sent)} of ${fmtBytes(bytes)}\nResumes on its own` : `${fmtBytes(sent)} of ${fmtBytes(bytes)}\n${timeLeft(bytes, G.p)}`);
   }
   function guestAdd(list) {
     if (G.done) { G.files = []; G.done = false; }
@@ -869,7 +878,7 @@
   const sameAsSent = () => C.sentSet && C.sentSet.size === picked.size && [...picked].every((n) => C.sentSet.has(n));
   function renderClient() {
     document.body.classList.add('client');
-    const cv = (!S.files.length || S.files.some((f) => f.name === 'Kovalenko wedding')) ? coverOf() : { kind: 'first', src: IMG(1), fx: 50, fy: 62 };
+    const cv = clientCover();
     const btns = `<div class="btns"><button class="big solid" data-cact="dl">${DL}Download all, 18.4 GB</button><button class="big" data-cact="show">Slideshow</button></div>`;
     const sub = 'August 23, the old farmhouse near Zhovkva. The day from 10:40 to midnight';
     view.innerHTML = `
@@ -968,6 +977,85 @@
     }, () => { $('.x', card).remove(); end(); });
   }
 
+  /* ---------- CLIENT: page behind a password, and an expired link ---------- */
+  const GATE = { unlocked: false, err: '', sent: false };
+  const LOCK_MARK = '<svg class="lock-mark" viewBox="0 0 48 56" aria-hidden="true"><path class="mk-body" d="M6 1H33L47 15V50Q47 55 42 55H6Q1 55 1 50V6Q1 1 6 1Z"/><path class="mk-fold" d="M33 1V11Q33 15 37 15H47"/><circle class="mk-hole" cx="24" cy="30" r="4.5"/><path class="mk-hole" d="M22 33.5L20.5 43H27.5L26 33.5Z"/></svg>';
+  const clientHead = (who) => `<div class="client-wrap g-head"><header class="c-top"><b>Olena Kovalenko Photography</b><span class="soft who">${who}</span>${THEME_BTN}</header></div>`;
+  function renderGate() {
+    document.body.classList.add('client');
+    const cv = clientCover();
+    view.innerHTML = `
+    ${clientHead('shared photos with you')}
+    <section class="lock-cover" aria-hidden="true">${cv.src ? `<img src="${cv.src}" alt="" style="object-position:${cv.fx}% ${cv.fy}%">` : ''}</section>
+    <div class="client-wrap lock-main">
+      <div class="g-panel-wrap lock-panel"><div class="panel g-panel">
+        <div class="fold"></div>
+        <div class="fill" id="lk"><div class="drop lock-ic">${LOCK_MARK}</div></div>
+        <form class="pbody lock-form" id="lock-form" novalidate>
+          <h1>Anna and Max</h1>
+          <p class="soft">Olena locked this page with a password. She sent it to you in a separate message.</p>
+          <label class="field-label" for="lk-pw">Password</label>
+          <div class="pw-field"><input id="lk-pw" type="password" autocomplete="current-password" aria-describedby="lk-err lk-demo" ${GATE.err ? 'aria-invalid="true"' : ''}><button type="button" class="link-btn quiet" data-lk="show" aria-pressed="false">Show</button></div>
+          <p class="lk-err" id="lk-err" role="alert">${esc(GATE.err)}</p>
+          <button class="primary" type="submit">Open the photos</button>
+          <p class="soft small-t" id="lk-demo">In this prototype the password is ${esc(S.pw)}</p>
+        </form>
+      </div></div>
+    </div>`;
+    $('#lk-pw').focus({ preventScroll: true });
+  }
+  function renderExpired() {
+    document.body.classList.add('client');
+    view.innerHTML = `
+    ${clientHead('shared a file with you')}
+    <div class="client-wrap lock-main no-cover">
+      <div class="g-panel-wrap lock-panel"><div class="panel g-panel">
+        <div class="fold"></div>
+        <div class="fill"><div class="drop lock-ic expired">${MARK_LOW.replace('class="mk-wave"', 'class="mk-wave gone"')}<span class="soft small-t num">Kovalenko contract.pdf, 1.2 MB</span></div></div>
+        <div class="pbody lock-form" id="xp-body">
+          <h1>This link stopped working on November 30</h1>
+          <p class="soft">Olena set it to work for two weeks. Ask her to turn it back on, and this same link will open again.</p>
+          ${GATE.sent ? `<p class="xp-done" role="status"><b>Sent.</b> Olena has your note. You will get an email when the link works again.</p>` : `
+          <label class="field-label" for="xp-msg">Message for Olena, optional</label>
+          <textarea id="xp-msg" rows="2" placeholder="For example, I need it for the notary on Friday"></textarea>
+          <button class="primary" type="button" data-lk="ask">Ask Olena to renew it</button>`}
+        </div>
+      </div></div>
+    </div>`;
+  }
+  const clientCover = () => (!S.files.length || S.files.some((f) => f.name === 'Kovalenko wedding')) ? coverOf() : { kind: 'first', src: IMG(1), fx: 50, fy: 62 };
+  view.addEventListener('submit', (e) => {
+    if (e.target.id !== 'lock-form') return;
+    e.preventDefault();
+    const input = $('#lk-pw'), v = input.value.trim();
+    if (!v) { GATE.err = 'Type the password Olena sent you.'; }
+    else if (v.toLowerCase() !== S.pw.toLowerCase()) { GATE.err = 'That password does not match. Check Olena’s message, and mind the dash.'; }
+    else {
+      GATE.err = ''; GATE.unlocked = true;
+      $('#lk').innerHTML = '<div class="lk-rise"></div><span class="lk-word" role="status">Opening the photos</span>';
+      setTimeout(() => { if ($('#lk')) renderClient(); }, reduced ? 50 : 750);
+      return;
+    }
+    $('#lk-err').textContent = GATE.err; input.setAttribute('aria-invalid', 'true'); input.select();
+  });
+  view.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-lk]'); if (!t) return;
+    if (t.dataset.lk === 'show') { const i = $('#lk-pw'); const on = i.type === 'password'; i.type = on ? 'text' : 'password'; t.textContent = on ? 'Hide' : 'Show'; t.setAttribute('aria-pressed', on); i.focus(); }
+    if (t.dataset.lk === 'ask') { GATE.sent = true; renderExpired(); toast('Olena has your note'); const d = $('.xp-done'); if (d) d.setAttribute('tabindex', '-1'), d.focus(); }
+  });
+
+  /* ---------- connection lost while uploading ---------- */
+  window.addEventListener('offline', () => {
+    if (S.files.length && !S.done) { S.offline = true; S.paused = true; paintSendFill(); paintActions(); }
+    if (G.files.length && !G.done) { G.offline = true; G.paused = true; paintGuestFill(); }
+  });
+  window.addEventListener('online', () => {
+    let any = false;
+    if (S.offline) { S.offline = false; S.paused = false; paintSendFill(); paintActions(); any = true; }
+    if (G.offline) { G.offline = false; G.paused = false; paintGuestFill(); any = true; }
+    if (any) toast('Back online. The upload goes on');
+  });
+
   /* lightbox with circling */
   function openLightbox(n) {
     const ret = document.activeElement;
@@ -1016,7 +1104,9 @@
     $$('.modal-wrap, .lightbox').forEach((x) => x.remove());
     lockPage('reset');
     document.querySelectorAll('.rail-links a').forEach((a) => a.classList.toggle('on', h.startsWith(a.dataset.route)));
-    if (h.startsWith('kv-')) renderClient();
+    if (h === 'kv-expired') renderExpired();
+    else if (h === 'kv-locked' || (h.startsWith('kv-') && S.set[1] === 1 && !GATE.unlocked)) renderGate();
+    else if (h.startsWith('kv-')) renderClient();
     else if (h.startsWith('r-')) renderGuest(h.slice(2));
     else if (h.startsWith('transfers')) renderTransfers();
     else if (h.startsWith('requests')) renderRequests(h.split('/')[1]);
