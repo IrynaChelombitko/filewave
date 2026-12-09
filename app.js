@@ -2,7 +2,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const view = $('#view');
-  const BASE = 'https://irynachelombitko.github.io/filewave/';
+  const BASE = 'https://irynachelombitko.github.io/swell/';
   const IMG = (n, small) => `assets/img/fw-${String(n).padStart(2, '0')}${small ? '-s' : ''}.jpg`;
   const RINGS = [
     'M34 22C78 4 168 6 190 38C206 66 182 118 112 126C52 132 8 110 8 72C8 44 30 24 64 14',
@@ -34,10 +34,18 @@
   /* theme */
   const setTheme = (t) => { document.documentElement.dataset.theme = t; try { localStorage.setItem('fw-theme', t); } catch (e) {} };
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.theme-btn')) return;
+    const btn = e.target.closest('.theme-btn'); if (!btn) return;
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    toast(next === 'dark' ? 'Dark theme' : 'Light theme');
+    const said = () => toast(next === 'dark' ? 'Dark theme' : 'Light theme');
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { setTheme(next); said(); return; }
+    /* the new theme spreads from the button as a circle */
+    const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const vt = document.startViewTransition(() => setTheme(next));
+    vt.ready.then(() => document.documentElement.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] },
+      { duration: 700, easing: 'cubic-bezier(.35,.1,.15,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+    vt.finished.then(said, said);
   });
 
   const fmtBytes = (b) => {
@@ -138,7 +146,7 @@
   ];
   const S = { files: [], p: 0, done: false, wantLink: false, title: '', note: '', set: [0, 0, 0, 0], pw: 'linden-42', timer: null, copied: false, bg: 0, cover: null };
   const total = () => S.files.reduce((a, f) => a + f.size, 0);
-  const LINK = 'filewave.app/t/kv-0412';
+  const LINK = 'swell.app/t/kv-0412';
 
   const addFiles = (list) => {
     const wasEmpty = !S.files.length;
@@ -295,7 +303,7 @@
     if (act === 'resume') { S.paused = false; paintSendFill(); paintActions(); return; }
     if (act === 'copy') { copy(BASE + '#kv-0412'); S.copied = true; paintActions(); toast('Link copied'); return; }
     if (act === 'share') {
-      if (navigator.share) navigator.share({ title: S.title || 'FileWave', url: BASE + '#kv-0412' }).catch(() => {});
+      if (navigator.share) navigator.share({ title: S.title || 'Swell', url: BASE + '#kv-0412' }).catch(() => {});
       else { copy(BASE + '#kv-0412'); toast('Link copied. On a phone this opens your messengers'); }
       return;
     }
@@ -438,7 +446,7 @@
   }
   const linkPreview = () => {
     const c = coverOf(), n = S.files.some((f) => f.name === 'Kovalenko wedding') ? '312 photos and a PDF' : `${S.files.length} ${S.files.length === 1 ? 'file' : 'files'}`;
-    return `<div class="lp-wrap"><span class="soft small-t">How the link looks in a message</span><div class="lp"><div class="lp-img">${cropOf(c, S.title)}</div><div class="lp-t"><b>${esc(S.title || 'Your files')}</b><span>${n} from Olena Kovalenko Photography</span><span class="soft">filewave.app</span></div></div></div>`;
+    return `<div class="lp-wrap"><span class="soft small-t">How the link looks in a message</span><div class="lp"><div class="lp-img">${cropOf(c, S.title)}</div><div class="lp-t"><b>${esc(S.title || 'Your files')}</b><span>${n} from Olena Kovalenko Photography</span><span class="soft">swell.app</span></div></div></div>`;
   };
 
   /* ---------- TRANSFERS ---------- */
@@ -661,7 +669,7 @@
           <p class="rqd-prog num">${prog}</p>
         </div>
       </div>
-      ${r.done ? '' : `<div class="linkbox"><span>filewave.app/r/${r.id}</span><button data-ract="copy">Copy link</button></div>`}
+      ${r.done ? '' : `<div class="linkbox"><span>swell.app/r/${r.id}</span><button data-ract="copy">Copy link</button></div>`}
       <div class="rqd-cover"><span class="soft">Cover</span>${coverThumb(r.cover || { src: null })}<span class="rqd-cv">${r.cover ? esc(r.cover.label) : 'Title only'}</span>${r.done ? '' : '<button class="link-btn" data-ract="cover">Change</button>'}</div>
       <div class="link-row">
         <a class="link-btn" href="#r-${r.id}">${r.done ? 'See the page they used' : 'Preview the page they see'}</a>
@@ -735,7 +743,7 @@
   function paintReqActions() {
     const a = $('#rq-actions'); if (!a) return;
     if (R.draft.made) {
-      a.innerHTML = `<div class="linkbox"><span>filewave.app/r/${R.draft.made}</span><button data-sact="copy">Copy link</button></div>
+      a.innerHTML = `<div class="linkbox"><span>swell.app/r/${R.draft.made}</span><button data-sact="copy">Copy link</button></div>
         <div class="link-row"><a class="link-btn" href="#r-${R.draft.made}" data-sact="go">Preview the page they see</a><button class="link-btn" data-sact="another">Ask for something else</button></div>`;
     } else {
       const ok = !!R.draft.title.trim();
@@ -809,7 +817,7 @@
           <p class="soft small-t" id="g-names">Sofia, Taras, Lida and 20 more</p>` : ''}
         </aside>
       </div>
-      <footer class="c-foot"><span>Files reach Olena in full quality. No account needed.</span><a href="#requests">Sent with FileWave</a></footer>
+      <footer class="c-foot"><span>Files reach Olena in full quality. No account needed.</span><a href="#requests">Sent with Swell</a></footer>
       <input type="file" id="g-picker" multiple hidden accept="${isGuests ? 'image/*,video/*' : ''}">
     </div>`;
     paintGuest();
@@ -899,7 +907,7 @@
           <figure><figcaption class="num"><span>IMG_${4100 + n * 9}</span><b data-flag="${n}">${on ? 'Circled' : ''}</b></figcaption>
           <button class="photo${on ? ' on' : ''}" data-photo="${n}" aria-pressed="${on}" aria-label="${alt}"><img src="${IMG(n)}" alt="${alt}" loading="lazy">${ring(n)}</button></figure>`; }).join('')}
       </section>
-      <footer class="c-foot"><span>All 312 files arrived intact</span><a href="#send">Sent with FileWave</a></footer>
+      <footer class="c-foot"><span>All 312 files arrived intact</span><a href="#send">Sent with Swell</a></footer>
     </div>
     <div class="dock" id="dock"></div>`;
     paintPicks();

@@ -587,3 +587,7 @@ body.locked { overflow: hidden; }
 @keyframes lkrise { from { height: 0; } }
 .lk-word { position: absolute; left: 24px; bottom: 20px; font-size: 22px; font-weight: 650; color: #191817; }
 @media (prefers-reduced-motion: reduce) { .lk-rise { animation: none; } }
+
+/* theme switch: a circle of the new theme grows from the button */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
