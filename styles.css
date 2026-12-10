@@ -578,6 +578,13 @@ body.locked { overflow: hidden; }
 .fill.stalled .level, .fill.stalled .level svg path { background: #F2C978; fill: #F2C978; }
 [data-theme="dark"] .fill.stalled .level, [data-theme="dark"] .fill.stalled .level svg path { background: #B88A2E; fill: #B88A2E; }
 .offline-note { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--track); font-size: 14px; line-height: 1.45; }
+.fill.offline .level { animation: offwait 1.8s ease-in-out infinite; }
+@keyframes offwait { 50% { opacity: .45; } }
+.offline-note, .xp-done { animation: notein .35s ease-out; }
+@keyframes notein { from { opacity: 0; transform: translateY(-6px); } }
+.pw-field.shake { animation: shake .45s cubic-bezier(.36,.07,.19,.97); }
+@keyframes shake { 15%, 85% { transform: translateX(-2px); } 30%, 70% { transform: translateX(5px); } 45%, 55% { transform: translateX(-7px); } }
+@media (prefers-reduced-motion: reduce) { .fill.offline .level, .offline-note, .xp-done, .pw-field.shake { animation: none; } }
 @media (max-width: 760px) {
   .lock-cover { height: 200px; }
   .lock-panel { margin-top: -120px; }

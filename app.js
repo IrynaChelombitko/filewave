@@ -102,6 +102,7 @@
     lvl.style.height = Math.round(px) + 'px';
     fill.classList.toggle('done', st.done);
     fill.classList.toggle('stalled', !!st.paused && !st.done);
+    fill.classList.toggle('offline', !!st.offline && !st.done);
     $('#' + id + '-pct').textContent = st.done ? 'Done' : Math.floor(st.p) + '%';
     $('#' + id + '-head').textContent = head;
     $('#' + id + '-det').textContent = detail;
@@ -1045,6 +1046,7 @@
       return;
     }
     $('#lk-err').textContent = GATE.err; input.setAttribute('aria-invalid', 'true'); input.select();
+    const pf = input.closest('.pw-field'); pf.classList.remove('shake'); void pf.offsetWidth; pf.classList.add('shake');
   });
   view.addEventListener('click', (e) => {
     const t = e.target.closest('[data-lk]'); if (!t) return;
