@@ -1078,6 +1078,17 @@
         <button class="lb-prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
         <button class="lb-next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         <div class="lb-bar num"><span>${n} of 12</span><button class="lb-pick${on ? ' on' : ''}" aria-pressed="${on}">${on ? 'Circled' : 'Circle it'}</button><span class="lb-key">${pickCount()} of 40, press C</span></div>`;
+      const img = $('.lb-fig img', lb);
+      if (img.complete) place(); else img.addEventListener('load', place, { once: true });
+    };
+    /* arrows sit halfway between the screen edge and the photo */
+    const place = () => {
+      const prev = $('.lb-prev', lb), next = $('.lb-next', lb), img = $('.lb-fig img', lb);
+      if (!prev || !img) return;
+      if (innerWidth <= 760) { prev.style.left = ''; next.style.right = ''; return; }
+      const r = img.getBoundingClientRect();
+      prev.style.left = Math.max(8, r.left / 2 - 28) + 'px';
+      next.style.right = Math.max(8, (innerWidth - r.right) / 2 - 28) + 'px';
     };
     const go = (d) => { n = ((n - 1 + d + 12) % 12) + 1; draw(); };
     const pick = () => {
@@ -1086,7 +1097,7 @@
       const btn = $('.lb-pick', lb); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); btn.textContent = on ? 'Circled' : 'Circle it';
       $('.lb-key', lb).textContent = `${pickCount()} of 40, press C`;
     };
-    const close = () => { lb.remove(); untrap(); document.removeEventListener('keydown', key); lockPage(false); if (ret && document.contains(ret)) ret.focus({ preventScroll: true }); };
+    const close = () => { lb.remove(); untrap(); document.removeEventListener('keydown', key); removeEventListener('resize', place); lockPage(false); if (ret && document.contains(ret)) ret.focus({ preventScroll: true }); };
     const key = (e) => {
       if (e.key === 'Escape') close();
       if (e.key === 'ArrowRight') go(1);
@@ -1102,8 +1113,8 @@
     let x0 = null;
     lb.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     lb.addEventListener('touchend', (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); x0 = null; });
-    document.addEventListener('keydown', key);
-    draw(); document.body.appendChild(lb); lockPage(true); const untrap = trapTab(lb); $('.lb-next', lb).focus();
+    document.addEventListener('keydown', key); addEventListener('resize', place);
+    draw(); document.body.appendChild(lb); place(); lockPage(true); const untrap = trapTab(lb); $('.lb-next', lb).focus();
   }
 
   /* ---------- ROUTER ---------- */
